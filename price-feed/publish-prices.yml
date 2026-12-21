@@ -1,0 +1,42 @@
+# Copy to .github/workflows/publish-prices.yml in the PUBLIC price-feed repo (ADR-0010).
+# Daily: download the chains' price files, build the sharded feed, publish it to GitHub Pages.
+# Needs no secrets. Settings → Pages → Source: GitHub Actions.
+name: Publish prices
+
+on:
+  schedule:
+    # 04:30 UTC = 06:30 or 07:30 in Israel: after the stores publish the day's full files.
+    - cron: "30 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: node price-feed/run.ts site
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5
