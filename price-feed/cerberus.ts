@@ -58,6 +58,11 @@ export function newestFiles(names: readonly string[], chain: string): Map<string
 
 const CSRF = /<meta name="csrftoken" content="([^"]+)"/;
 
+/** The portal's answer to a logged-out request: a redirect to /login (checked live), or the login page. */
+const expired = (res: Response) =>
+  (res.status >= 300 && res.status < 400 && /\/login/.test(res.headers.get('location') ?? '')) ||
+  !!res.headers.get('content-type')?.includes('html');
+
 export class CerberusSession {
   private readonly cookies = new Map<string, string>();
   private csrf: string | null = null;
@@ -76,7 +81,7 @@ export class CerberusSession {
     return this.withSession(async () => {
       const body = new URLSearchParams({ csrftoken: this.csrf ?? '', iDisplayLength: '100000', cd: '/', sSearch: '' });
       const res = await this.request('/file/json/dir', { method: 'POST', body });
-      if (!res.headers.get('content-type')?.includes('json')) return null;
+      if (expired(res) || !res.headers.get('content-type')?.includes('json')) return null;
       const json = (await res.json()) as { aaData?: { fname?: unknown; type?: unknown }[] };
       return (json.aaData ?? [])
         .filter((r) => r.type === 'file' && typeof r.fname === 'string')
@@ -87,9 +92,9 @@ export class CerberusSession {
   async download(name: string): Promise<Uint8Array> {
     return this.withSession(async () => {
       const res = await this.request(`/file/d/${encodeURIComponent(name)}`);
+      // An expired session redirects to the login page (or answers with it) instead of the file.
+      if (expired(res)) return null;
       if (!res.ok) throw new Error(`Cerberus ${this.username}: ${name}: HTTP ${res.status}`);
-      // An expired session answers with the login page instead of the file.
-      if (res.headers.get('content-type')?.includes('html')) return null;
       return new Uint8Array(await res.arrayBuffer());
     });
   }

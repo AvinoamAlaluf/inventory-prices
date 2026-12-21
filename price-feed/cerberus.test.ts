@@ -60,7 +60,10 @@ function portal(user: string) {
       sessions.add(sid);
       return new Response('', { status: 302, headers: { location: '/file', 'set-cookie': `cftpSID=${sid}; path=/` } });
     }
-    if (!sessions.has(cookie)) return page('t0');
+    // Logged out: the real portal redirects to the login page.
+    if (!sessions.has(cookie)) {
+      return new Response('', { status: 302, headers: { location: `/login?rurl=${encodeURIComponent(path)}` } });
+    }
     if (path === '/file') return page('t1');
     if (path === '/file/json/dir') {
       return Response.json({

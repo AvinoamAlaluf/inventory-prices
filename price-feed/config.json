@@ -1,31 +1,139 @@
 {
-  "$comment": "Which stores the daily job publishes (ADR-0010). city: settlement codes from the Stores files (5000 = Tel Aviv), and names to match when a chain writes no code. Per chain: extraStores adds stores outside the city (e.g. 413 = Shufersal ONLINE); stores pins stores with their names, for chains that publish a Stores file only now and then (checked against the files listed on 2026-12-21). Cerberus usernames are the public ones from the regulation; there are no passwords.",
-  "city": { "codes": ["5000"], "names": ["תל אביב", "ת\"א", "יפו"] },
+  "$comment": "Which stores the daily job publishes (ADR-0010). city: settlement codes from the Stores files (5000 = Tel Aviv), and names to match when a chain writes no code. Per chain: extraStores adds stores outside the city (e.g. 413 = Shufersal ONLINE); stores pins every Cerberus chain's stores with their names, so a day without a Stores file (common at these chains) doesn't drop them; checked against the files listed on 2026-12-21: Yochananof's and Tiv Taam's names are from their own Stores files, Rami Levy's and Osher Ad's from a June 2026 copy of theirs. Cerberus usernames are the public ones from the regulation; there are no passwords.",
+  "city": {
+    "codes": ["5000"],
+    "names": ["תל אביב", "ת\"א", "יפו"]
+  },
   "chains": [
-    { "id": "7290027600007", "name": "שופרסל", "portal": "shufersal", "extraStores": ["413"] },
+    {
+      "id": "7290027600007",
+      "name": "שופרסל",
+      "portal": "shufersal",
+      "extraStores": ["413"]
+    },
     {
       "id": "7290058140886",
       "name": "רמי לוי",
       "portal": "cerberus",
       "user": "RamiLevi",
       "stores": {
-        "039": { "name": "אינטרנט", "online": true },
-        "055": { "name": "רמת החייל" },
-        "733": { "name": "בן יהודה 23" },
-        "734": { "name": "אסתר המלכה 4" },
-        "735": { "name": "חשמונאים 100" },
-        "736": { "name": "שוקן 1" },
-        "737": { "name": "בן יהודה 174" }
+        "039": {
+          "name": "אינטרנט",
+          "online": true
+        },
+        "055": {
+          "name": "רמת החייל"
+        },
+        "733": {
+          "name": "בן יהודה 23"
+        },
+        "734": {
+          "name": "אסתר המלכה 4"
+        },
+        "735": {
+          "name": "חשמונאים 100"
+        },
+        "736": {
+          "name": "שוקן 1"
+        },
+        "737": {
+          "name": "בן יהודה 174"
+        }
       }
     },
-    { "id": "7290803800003", "name": "יוחננוף", "portal": "cerberus", "user": "yohananof" },
+    {
+      "id": "7290803800003",
+      "name": "יוחננוף",
+      "portal": "cerberus",
+      "user": "yohananof",
+      "stores": {
+        "032": {
+          "name": "בן צבי תל אביב"
+        },
+        "035": {
+          "name": "תל אביב נחלת יצחק"
+        },
+        "054": {
+          "name": "ת\"א - אחד העם"
+        }
+      }
+    },
     {
       "id": "7290103152017",
       "name": "אושר עד",
       "portal": "cerberus",
       "user": "osherad",
-      "stores": { "024": { "name": "תל אביב, קרמינצקי 3" } }
+      "stores": {
+        "024": {
+          "name": "תל אביב, קרמינצקי 3"
+        }
+      }
     },
-    { "id": "7290873255550", "name": "טיב טעם", "portal": "cerberus", "user": "TivTaam" }
+    {
+      "id": "7290873255550",
+      "name": "טיב טעם",
+      "portal": "cerberus",
+      "user": "TivTaam",
+      "stores": {
+        "019": {
+          "name": "רמת החייל"
+        },
+        "056": {
+          "name": "טופ דן"
+        },
+        "057": {
+          "name": "מאז\"ה"
+        },
+        "058": {
+          "name": "בן-יהודה 130"
+        },
+        "059": {
+          "name": "בן יהודה 181"
+        },
+        "061": {
+          "name": "חשמונאים 91"
+        },
+        "063": {
+          "name": "אבן גבירול 64"
+        },
+        "070": {
+          "name": "יפו"
+        },
+        "071": {
+          "name": "פרישמן"
+        },
+        "073": {
+          "name": "פנקס 2"
+        },
+        "074": {
+          "name": "ארלוזורוב"
+        },
+        "075": {
+          "name": "יהודה מכבי"
+        },
+        "080": {
+          "name": "יגאל אלון דלי"
+        },
+        "083": {
+          "name": "מרכז כיתן"
+        },
+        "084": {
+          "name": "דלי איינשטיין"
+        },
+        "089": {
+          "name": "קינג גורג"
+        },
+        "091": {
+          "name": "המסגר"
+        },
+        "156": {
+          "name": "עדן גן העיר"
+        },
+        "519": {
+          "name": "ליקוט רמת החייל",
+          "online": true
+        }
+      }
+    }
   ]
 }
