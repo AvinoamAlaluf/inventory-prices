@@ -1,3 +1,5 @@
+import { readBytes } from './download.ts';
+
 /**
  * The Cerberus portal (url.publishedprices.co.il), shared by Rami Levy, Yochananof, Osher Ad,
  * Tiv Taam and others. Each chain has its own login; the usernames are public (published under
@@ -26,11 +28,13 @@ export interface FileName {
 
 /**
  * `PriceFull7290058140886-001-733-20261221-180006.gz`, `Stores7290803800003-000-20261221-093153.xml`:
- * kind, chain, sub-chain (not in every name), store, date, time. Others (`Price`, `Promo`,
+ * kind, chain, sub-chain (not in every name), store, date, time (twice at the laibcatalog portal:
+ * `Stores7290696200003-000-20261226060100-060100.gz`). Others (`Price`, `Promo`,
  * the `NULL…` placeholders of a day without changes) are null.
  */
 export function parseFileName(name: string): FileName | null {
-  const m = /^(PriceFull|PromoFull|Stores)(\d{13})-(\d{1,4})-(?:(\d{1,4})-)?(\d{8})-?(\d{0,6})\.(gz|xml)$/i.exec(name);
+  const m =
+    /^(PriceFull|PromoFull|Stores)(\d{13})-(\d{1,4})-(?:(\d{1,4})-)?(\d{8})-?(\d{0,6})(?:-\d+)?\.(gz|xml)$/i.exec(name);
   if (!m) return null;
   const [, kind, chain = '', first = '', second, date = '', time = ''] = m;
   const k = kind?.toLowerCase();
@@ -95,7 +99,7 @@ export class CerberusSession {
       // An expired session redirects to the login page (or answers with it) instead of the file.
       if (expired(res)) return null;
       if (!res.ok) throw new Error(`Cerberus ${this.username}: ${name}: HTTP ${res.status}`);
-      return new Uint8Array(await res.arrayBuffer());
+      return await readBytes(res);
     });
   }
 

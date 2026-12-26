@@ -6,10 +6,13 @@ import { blocks, num, text } from './xml.ts';
  * PromoFull). Their tags are the same across chains; their case, encoding and packing are not.
  */
 
+/** The largest unpacked file accepted: a small packed file can unpack to gigabytes. */
+const MAX_UNPACKED = 100 * 1024 * 1024;
+
 /** A downloaded file as text: gunzipped if packed, UTF-16 or UTF-8 by its byte-order mark. */
-export function decodeFile(bytes: Uint8Array): string {
+export function decodeFile(bytes: Uint8Array, maxUnpacked = MAX_UNPACKED): string {
   let b = Buffer.from(bytes);
-  if (b[0] === 0x1f && b[1] === 0x8b) b = gunzipSync(b);
+  if (b[0] === 0x1f && b[1] === 0x8b) b = gunzipSync(b, { maxOutputLength: maxUnpacked });
   if (b[0] === 0xff && b[1] === 0xfe) return b.subarray(2).toString('utf16le');
   if (b[0] === 0xfe && b[1] === 0xff) return Buffer.from(b.subarray(2)).swap16().toString('utf16le');
   return b.toString('utf8').replace(/^\uFEFF/, '');
@@ -28,6 +31,10 @@ export interface StoreRow {
 export interface PriceRow {
   barcode: string;
   price: number;
+  /** The chain's own name for the product, for the name index (names.ts). */
+  name?: string;
+  /** The package's size, "150 גרם", when the file gives a real one. */
+  size?: string;
 }
 
 /** A promotion as written, before deciding whether it counts (see promos.ts). */
@@ -70,12 +77,40 @@ export function parseStores(xml: string): StoreRow[] {
   return out;
 }
 
+const SIZE_UNITS: readonly [RegExp, string, string][] = [
+  [/^(מיליליטר|מ["״]?ל)/, 'מ״ל', 'ליטר'],
+  [/^(קילוגרם|קילו|ק["״]?ג)/, 'ק״ג', ''],
+  [/^(גרם|גרמים)/, 'גרם', 'ק״ג'],
+  [/^(ליטר|ליטרים)/, 'ליטר', ''],
+];
+
+/**
+ * A package size from `UnitQty` and `Quantity`: ("גרם", "150.00") → "150 גרם", and 1000 or more
+ * grams or millilitres in kilos or litres. '' for pieces, for goods sold by weight, and for the
+ * "1 gram" some chains write when they don't know.
+ */
+export function sizeOf(unit: string, quantity: string): string {
+  const n = num(quantity);
+  const found = SIZE_UNITS.find(([re]) => re.test(unit.trim()));
+  if (!found || n === null || n <= 0 || n >= 100_000) return '';
+  const [, small, big] = found;
+  if (!big) return `${n} ${small}`;
+  if (n <= 1) return '';
+  return n >= 1000 ? `${n / 1000} ${big}` : `${n} ${small}`;
+}
+
 export function parsePrices(xml: string): PriceRow[] {
   const out: PriceRow[] = [];
   for (const item of blocks(xml, 'Item')) {
     const barcode = text(item, 'ItemCode');
     const price = num(text(item, 'ItemPrice'));
-    if (BARCODE.test(barcode) && price !== null && price > 0) out.push({ barcode, price });
+    if (!BARCODE.test(barcode) || price === null || price <= 0) continue;
+    const row: PriceRow = { barcode, price };
+    const name = text(item, 'ItemName') || text(item, 'ItemNm');
+    const size = text(item, 'bIsWeighted') === '1' ? '' : sizeOf(text(item, 'UnitQty'), text(item, 'Quantity'));
+    if (name) row.name = name;
+    if (size) row.size = size;
+    out.push(row);
   }
   return out;
 }

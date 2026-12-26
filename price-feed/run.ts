@@ -6,26 +6,31 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { CerberusSession, newestFiles } from './cerberus.ts';
-import { type ChainConfig, type Config, chooseStores, displayName } from './chains.ts';
-import { buildFeed, type StoreData } from './feed.ts';
-import { decodeFile, parsePrices, parsePromos, parseStores, storeKey } from './files.ts';
+import type { ChainConfig, Config } from './chains.ts';
+import { collect, enough, type Source, warning } from './collect.ts';
+import { fetchUntil, NetworkError, readBytes } from './download.ts';
+import { buildFeed } from './feed.ts';
+import { decodeFile } from './files.ts';
+import { LaibSource } from './laib.ts';
+import { buildNames } from './names.ts';
 import { CATEGORY, newestFileUrl, PORTAL } from './shufersal.ts';
 
 const PAUSE_MS = 500;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-/** Where a chain's files come from. Null: the chain didn't publish that file. */
-interface Source {
-  stores(): Promise<string | null>;
-  file(kind: 'PriceFull' | 'PromoFull', storeId: string): Promise<string | null>;
-}
+/** Downloading stops here, leaving the job's 30 minutes room to build and publish what it has. */
+const TIME_LIMIT_MS = 20 * 60_000;
+const stop = new AbortController();
+const fetchFn = fetchUntil(stop.signal);
 
 async function get(url: string): Promise<Response> {
   for (let attempt = 1; ; attempt++) {
-    const res = await fetch(url, { signal: AbortSignal.timeout(60_000) }).catch((e: unknown) => e as Error);
+    const res = await fetchFn(url, { signal: AbortSignal.timeout(60_000) }).catch((e: unknown) => e as Error);
     if (res instanceof Response && res.ok) return res;
-    if (attempt >= 3)
-      throw new Error(`GET ${url.split('?')[0]} failed: ${res instanceof Response ? res.status : res.message}`);
+    if (attempt >= 3 || stop.signal.aborted) {
+      const what = `GET ${url.split('?')[0]} failed`;
+      throw res instanceof Response ? new Error(`${what}: ${res.status}`) : new NetworkError(`${what}: ${res.message}`);
+    }
     await sleep(2000 * attempt);
   }
 }
@@ -36,7 +41,7 @@ function shufersal(): Source {
     const url = newestFileUrl(html, kind);
     if (!url) return null;
     await sleep(PAUSE_MS);
-    const bytes = new Uint8Array(await (await get(url)).arrayBuffer());
+    const bytes = await readBytes(await get(url));
     await sleep(PAUSE_MS);
     return decodeFile(bytes);
   };
@@ -48,7 +53,7 @@ function shufersal(): Source {
 
 function cerberus(chain: ChainConfig): Source {
   if (!chain.user) throw new Error(`${chain.name}: no Cerberus user in config.json`);
-  const session = new CerberusSession(chain.user);
+  const session = new CerberusSession(chain.user, fetchFn);
   let files: Promise<ReturnType<typeof newestFiles>> | null = null;
   const download = async (key: string) => {
     files ??= session.list().then((names) => newestFiles(names, chain.id));
@@ -64,74 +69,39 @@ function cerberus(chain: ChainConfig): Source {
   };
 }
 
-async function chainData(
-  chain: ChainConfig,
-  config: Config,
-): Promise<{ data: StoreData[]; chosen: number; failed: string[] }> {
-  const source = chain.portal === 'shufersal' ? shufersal() : cerberus(chain);
-  const storesXml = await source.stores();
-  const stores = chooseStores(storesXml ? parseStores(storesXml) : [], chain, config.city);
-  console.log(
-    `${chain.name}: ${stores.length} stores${storesXml ? '' : ' (no Stores file today: pinned stores only)'}`,
-  );
-  const data: StoreData[] = [];
-  const failed: string[] = [];
-  for (const s of stores) {
-    try {
-      const pricesXml = await source.file('PriceFull', s.storeId);
-      if (!pricesXml) throw new Error('no PriceFull file');
-      const promosXml = await source.file('PromoFull', s.storeId);
-      const prices = parsePrices(pricesXml);
-      const promos = promosXml ? parsePromos(promosXml) : [];
-      const name = displayName(chain, s);
-      data.push({
-        key: storeKey(chain.id, s.storeId),
-        chain: chain.id,
-        name,
-        city: s.city,
-        online: s.online,
-        prices,
-        promos,
-      });
-      console.log(`  ${s.storeId} ${name}: ${prices.length} prices, ${promos.length} promotions`);
-    } catch (e) {
-      failed.push(`${chain.name} ${s.storeId}`);
-      console.warn(`  ${s.storeId} ${s.name}: skipped (${(e as Error).message})`);
-    }
-  }
-  return { data, chosen: stores.length, failed };
+function laib(chain: ChainConfig): Source {
+  const portal = new LaibSource(chain.id, async (url) => {
+    const res = await get(url);
+    await sleep(PAUSE_MS);
+    return res;
+  });
+  return {
+    stores: () => portal.file('Stores'),
+    file: (kind, storeId) => portal.file(kind, storeId),
+  };
 }
+
+const SOURCES: Record<ChainConfig['portal'], (chain: ChainConfig) => Source> = { shufersal, cerberus, laib };
 
 async function main() {
   const out = process.argv[2] ?? 'feed';
   const config = JSON.parse(await readFile(new URL('./config.json', import.meta.url), 'utf8')) as Config;
-  const data: StoreData[] = [];
-  const failed: string[] = [];
-  let chosen = 0;
-  for (const chain of config.chains) {
-    try {
-      const r = await chainData(chain, config);
-      data.push(...r.data);
-      failed.push(...r.failed);
-      chosen += r.chosen;
-    } catch (e) {
-      // A chain whose portal is down is left out today; the others still publish.
-      failed.push(chain.name);
-      console.warn(`${chain.name}: skipped (${(e as Error).message})`);
-    }
-  }
-  // A run that lost most stores shouldn't replace yesterday's feed.
-  if (data.length === 0 || data.length < Math.ceil(chosen / 2)) {
-    throw new Error(`Only ${data.length} of ${chosen} stores downloaded`);
-  }
+  const timer = setTimeout(() => stop.abort(new Error('out of time')), TIME_LIMIT_MS);
+  const collected = await collect(config, (chain) => SOURCES[chain.portal](chain), stop.signal);
+  clearTimeout(timer);
+  const { data, chosen, failed } = collected;
+  for (const line of failed) console.log(warning(line));
+  if (!enough(collected)) throw new Error(`Only ${data.length} of ${chosen} stores downloaded`);
 
-  const feed = buildFeed(data, new Date());
+  const now = new Date();
+  const feed = buildFeed(data, now);
+  const names = buildNames(data, now);
   await mkdir(join(out, 'prices'), { recursive: true });
+  await mkdir(join(out, 'names'), { recursive: true });
   await writeFile(join(out, 'stores.json'), JSON.stringify(feed.stores));
   for (const [name, shard] of feed.shards) await writeFile(join(out, 'prices', `${name}.json`), JSON.stringify(shard));
-  console.log(
-    `Wrote ${feed.shards.size} shards for ${data.length} stores${failed.length ? `; skipped ${failed.join(', ')}` : ''}`,
-  );
+  for (const [name, shard] of names) await writeFile(join(out, 'names', `${name}.json`), JSON.stringify(shard));
+  console.log(`Wrote ${feed.shards.size} shards for ${data.length} of ${chosen} stores`);
 }
 
 if (import.meta.main) {

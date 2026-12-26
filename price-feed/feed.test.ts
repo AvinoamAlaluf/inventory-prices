@@ -64,7 +64,7 @@ describe('reading the files', () => {
 
   it('reads prices with real barcodes only', () => {
     expect(parsePrices(PRICES)).toEqual([
-      { barcode: '7290000066318', price: 5.9 },
+      { barcode: '7290000066318', price: 5.9, name: 'במבה 80 ג' },
       { barcode: '7290004131074', price: 7.35 },
     ]);
   });
@@ -131,12 +131,33 @@ describe('choosing stores', () => {
     };
     expect(chooseStores([], chain, city)).toEqual([
       { storeId: '39', name: 'אינטרנט', city: '', address: '', online: true },
-      { storeId: '733', name: 'בן יהודה 23', city: '', address: '', online: false },
+      { storeId: '733', name: 'בן יהודה 23', city: '5000', address: '', online: false },
     ]);
     const listed = parseStores(
       '<Store><StoreID>733</StoreID><StoreName>בן יהודה תל אביב</StoreName><City>5000</City></Store>',
     );
     expect(chooseStores(listed, chain, city).map((s) => s.name)).toEqual(['בן יהודה 23', 'אינטרנט']);
+  });
+
+  it.each([
+    ['', '5000'],
+    ['0', '5000'],
+    ['6600', '6600'],
+    ['חולון', 'חולון'],
+  ])('gives a pinned branch the configured city only when its file has none: "%s"', (written, published) => {
+    const chain = {
+      id: '7290873255550',
+      name: 'טיב טעם',
+      portal: 'cerberus' as const,
+      stores: { '070': { name: 'יפו' }, '519': { name: 'ליקוט רמת החייל', online: true } },
+    };
+    const row = (id: string) =>
+      `<Store><StoreID>${id}</StoreID><StoreName>סניף</StoreName><City>${written}</City></Store>`;
+    const chosen = chooseStores(parseStores(`<Stores>${row('070')}${row('519')}</Stores>`), chain, city);
+    expect(chosen.map((s) => [s.storeId, s.city])).toEqual([
+      ['70', published],
+      ['519', written], // an online store isn't in a city
+    ]);
   });
 
   it("puts the chain's name first unless the store's name has it", () => {

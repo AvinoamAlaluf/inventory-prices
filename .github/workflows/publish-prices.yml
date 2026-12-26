@@ -5,14 +5,13 @@ name: Publish prices
 
 on:
   schedule:
-    # 04:30 UTC = 06:30 or 07:30 in Israel: after the stores publish the day's full files.
-    - cron: "30 4 * * *"
+    # 07:30 UTC = 09:30 or 10:30 in Israel: after the stores publish the day's full files
+    # (the laibcatalog portal lists nothing from midnight until about 09:00).
+    - cron: "30 7 * * *"
   workflow_dispatch:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
   group: pages
@@ -21,7 +20,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -34,6 +33,10 @@ jobs:
   deploy:
     needs: build
     runs-on: ubuntu-latest
+    # Only this job may publish; the one that reads the chains' files can't.
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
