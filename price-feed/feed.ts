@@ -10,6 +10,8 @@ export interface StoreData {
   online: boolean;
   prices: readonly PriceRow[];
   promos: readonly PromoRow[];
+  /** When its prices were read, if not by this run (given.ts). */
+  readAt?: string;
 }
 
 export interface FeedStore {
@@ -18,6 +20,8 @@ export interface FeedStore {
   name: string;
   city: string;
   online: boolean;
+  /** When this store's prices were read: some chains are read earlier than the rest. */
+  updatedAt: string;
 }
 
 /** `[storeIndex, price]` or `[storeIndex, price, promo]`. */
@@ -48,7 +52,8 @@ export function buildFeed(data: readonly StoreData[], now: Date): Feed {
   const shards = new Map<string, Shard>();
   for (const s of data) {
     const index = stores.length;
-    stores.push({ key: s.key, chain: s.chain, name: s.name, city: s.city, online: s.online });
+    const { key, chain, name, city, online } = s;
+    stores.push({ key, chain, name, city, online, updatedAt: s.readAt ?? updatedAt });
     const promosByItem = new Map<string, PromoRow[]>();
     for (const p of s.promos) {
       for (const b of p.barcodes) {

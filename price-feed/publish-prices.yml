@@ -5,9 +5,9 @@ name: Publish prices
 
 on:
   schedule:
-    # 07:30 UTC = 09:30 or 10:30 in Israel: after the stores publish the day's full files
-    # (the laibcatalog portal lists nothing from midnight until about 09:00).
-    - cron: "30 7 * * *"
+    # 08:15 UTC = 10:15 or 11:15 in Israel: after the stores publish the day's full files, and
+    # after the Mac's run (mac.ts, 09:40). GitHub often starts it hours later.
+    - cron: "15 8 * * *"
   workflow_dispatch:
 
 permissions:
@@ -26,7 +26,17 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24
-      - run: node price-feed/run.ts site
+      # Victory and Machsanei HaShuk: their portal can't be reached from here, so a Mac in Israel
+      # reads them (mac.ts). Without its file, or with a bad or old one, the rest is published.
+      - name: Get the chains read on the Mac
+        uses: actions/checkout@v7
+        continue-on-error: true
+        timeout-minutes: 5
+        with:
+          ref: mac-prices
+          path: mac
+          persist-credentials: false
+      - run: node price-feed/run.ts site --given laib=mac/laib.json
       - uses: actions/upload-pages-artifact@v5
         with:
           path: site

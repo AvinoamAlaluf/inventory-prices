@@ -21,7 +21,7 @@ export interface Collected {
 }
 
 /** How many stores a chain should have, for a day its Stores file can't be read. */
-const usualStores = (chain: ChainConfig) => chain.usualStores ?? Object.keys(chain.stores ?? {}).length;
+export const usualStores = (chain: ChainConfig) => chain.usualStores ?? Object.keys(chain.stores ?? {}).length;
 
 /**
  * Every chain's stores with their prices, one request at a time. What fails is skipped and

@@ -36,6 +36,14 @@ export interface ChainConfig {
   usualStores?: number;
 }
 
+/** The chains a comma-separated list names, each by its id or by its portal ("laib"), in the config's order. */
+export function pickChains(chains: readonly ChainConfig[], names: string): ChainConfig[] {
+  const wanted = names.split(',').map((n) => n.trim());
+  const unknown = wanted.filter((n) => !chains.some((c) => c.id === n || c.portal === n));
+  if (unknown.length > 0) throw new Error(`No such chain or portal in config.json: ${unknown.join(', ')}`);
+  return chains.filter((c) => wanted.includes(c.id) || wanted.includes(c.portal));
+}
+
 const isCode = (city: string) => /^[1-9]\d*$/.test(city.trim());
 
 /**

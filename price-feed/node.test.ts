@@ -6,10 +6,10 @@ import { describe, expect, it } from 'vitest';
 // refuses anything else (enums, parameter properties…). Load every module the Node way.
 describe('the job under plain Node', () => {
   it('loads without TypeScript Node cannot strip', () => {
-    const run = resolve('price-feed/run.ts');
+    const files = ['run.ts', 'mac.ts'].map((f) => resolve('price-feed', f));
     const out = execFileSync(
       process.execPath,
-      ['--input-type=module', '-e', `await import(${JSON.stringify(run)}); console.log('ok')`],
+      ['--input-type=module', '-e', `for (const f of ${JSON.stringify(files)}) await import(f); console.log('ok')`],
       {
         encoding: 'utf8',
       },
